@@ -26,7 +26,11 @@ class PriorityPolicy:
         """Calcula prioridad usando solo urgencia e importe sintético."""
         # La urgencia prevalece aunque el importe sea bajo. Un importe igual o
         # superior a 10 000 también requiere atención prioritaria en el Lab.
-        raise NotImplementedError("TODO: completar PriorityPolicy.calculate")
+        if incident.urgent or incident.amount_eur >= 10_000:
+            return "HIGH"
+        if incident.amount_eur >= 1_000:
+            return "MEDIUM"
+        return "LOW"
 
 
 class IncidentClassificationService:
@@ -42,7 +46,26 @@ class IncidentClassificationService:
         """Construye una predicción trazable para una incidencia."""
         # Categoría y prioridad son dimensiones distintas: el modelo interpreta
         # el texto; la política aplica reglas operativas visibles.
-        raise NotImplementedError("TODO: completar IncidentClassificationService.classify")
+        category, confidence = self.classifier.predict(incident.description)
+        priority = self.priority_policy.calculate(incident)
+
+        if incident.urgent:
+            reason = "la incidencia está marcada como urgente"
+        else:
+            reason = f"el importe es {incident.amount_eur:.2f} EUR"
+
+        explanation = (
+            f"Categoría sugerida {category} con confianza {confidence:.2f}; "
+            f"prioridad {priority} porque {reason}. Requiere revisión de un analista."
+        )
+
+        return Prediction(
+            incident_id=incident.incident_id,
+            category=category,
+            confidence=confidence,
+            priority=priority,
+            explanation=explanation,
+        )
 
     def classify_all(self, incidents: list[Incident]) -> list[Prediction]:
         """Aplica el mismo caso de uso a todas las incidencias, en orden."""

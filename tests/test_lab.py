@@ -106,3 +106,35 @@ def test_cli_processes_all_incidents(monkeypatch, capsys, tmp_path: Path) -> Non
     payload = json.loads(destination.read_text(encoding="utf-8"))
     assert "Procesadas 3 incidencias sintéticas" in output
     assert len(payload) == 3
+
+
+
+# Casos añadidos por el alumno: límites de la política y más invariantes.
+
+# Los tests originales no prueban los umbrales exactos. Aquí se comprueba
+# justo a ambos lados de cada uno, donde un ``>`` en vez de ``>=`` fallaría.
+@pytest.mark.parametrize(
+    ("amount", "expected"),
+    [(999.99, "LOW"), (1_000, "MEDIUM"), (9_999.99, "MEDIUM"), (10_000, "HIGH")],
+)
+def test_priority_policy_boundaries(amount: float, expected: str) -> None:
+    assert PriorityPolicy().calculate(Incident("INC-1", "Descripción de prueba", amount, False)) == expected
+
+
+# Completa los rechazos de ``Incident``: ID vacío o solo con espacios y
+# descripción corta. ``match`` verifica que el mensaje indica el campo que falla.
+@pytest.mark.parametrize(
+    ("incident_id", "description", "message"),
+    [("", "Descripción válida", "incident_id"), ("   ", "Descripción válida", "incident_id"), ("INC-1", "Corta", "description")],
+)
+def test_incident_rejects_empty_id_and_short_description(incident_id: str, description: str, message: str) -> None:
+    with pytest.raises(DomainValidationError, match=message):
+        Incident(incident_id, description, 10, False)
+
+
+# Carga el dataset real: deben salir 3 incidencias y "false" debe convertirse
+# en ``False`` (``bool("false")`` daría ``True``).
+def test_csv_repository_loads_dataset_with_false_as_bool() -> None:
+    incidents = IncidentCsvRepository().load(Path(__file__).parents[1] / "data" / "incidents.csv")
+    assert len(incidents) == 3
+    assert incidents[0].urgent is False
